@@ -471,7 +471,10 @@ function practicePage(id) {
 function reviewPage(mode) {
   const learned = Object.keys(S.srs);
   if (mode === 'go' || mode === 'free') {
-    const list = mode === 'go' ? pick(dueWords(), 15) : pick(learned, 12);
+    // Serbest pratik: önce bugün seviye atlamamış ve seviyesi düşük kelimeler
+    const freeKey = k => (S.srs[k].up === today() ? 10 : 0) + S.srs[k].box;
+    const list = mode === 'go' ? pick(dueWords(), 15)
+      : shuffle(learned.slice()).sort((a, b) => freeKey(a) - freeKey(b)).slice(0, 12);
     if (!list.length) { location.hash = '#/review'; return; }
     const qs = list.map(en => {
       const e = S.srs[en], w = ALL_WORDS.find(x => x.en === en) || { en, tr: e.tr, unit: null };
@@ -482,10 +485,14 @@ function reviewPage(mode) {
     runSession(qs, {
       title: 'Tekrar',
       onAnswer(q, ok) {
-        if (mode !== 'go' || counted.has(q.word)) return;
+        if (counted.has(q.word)) return;
         counted.add(q.word);
         const e = S.srs[q.word]; if (!e) return;
-        if (ok) { e.box = Math.min(5, e.box + 1); e.due = addDays(today(), INTERVAL[e.box]); }
+        // Her kelime günde en fazla 1 seviye atlar (tekrar + serbest pratik toplamı)
+        if (ok) {
+          if (e.up !== today()) { e.box = Math.min(5, e.box + 1); e.up = today(); }
+          e.due = addDays(today(), INTERVAL[e.box]);
+        }
         else { e.box = 1; e.due = addDays(today(), 1); }
         save();
       },
@@ -507,7 +514,8 @@ function reviewPage(mode) {
     <p>Toplam <b>${learned.length}</b> kelime · Bugün tekrar edilecek: <b>${due.length}</b></p>
     ${due.length ? `<a class="btn review big" href="#/review/go">Tekrara başla (${Math.min(15, due.length)} kelime)</a>`
       : learned.length ? `<p class="center">✅ Bugünlük tekrar bitti!</p>` : `<p class="center">Henüz kelime yok. Bir ünite tamamlayınca kelimeler buraya gelir.</p>`}
-    ${learned.length >= 4 ? `<a class="btn secondary" href="#/review/free">🎲 Serbest pratik (rastgele 12 kelime)</a>` : ''}
+    ${learned.length >= 4 ? `<a class="btn secondary" href="#/review/free">🎲 Serbest pratik (12 kelime)</a>
+      <p class="muted center">Serbest pratikte de kelimeler seviye atlar. Her kelime günde en fazla 1 seviye yükselir.</p>` : ''}
   </section>
   ${learned.length ? `<h2 class="sec">Kelimelerim</h2><div class="wordlist">${learned.sort().map(k =>
     `<button class="wl say" data-say="${esc(k)}"><b>${esc(k)}</b> <small>${esc(S.srs[k].tr)}</small><i class="lv b${S.srs[k].box}"></i></button>`).join('')}</div>` : ''}`;
